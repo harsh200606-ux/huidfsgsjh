@@ -1,0 +1,59 @@
+import docker
+import time
+
+client = docker.from_env()
+
+volume_name = "app_logs"
+
+print("\n=== STEP 1: Creating Docker Volume ===")
+try:
+    client.volumes.get(volume_name)
+    print("Volume already exists.")
+except:
+    client.volumes.create(name=volume_name)
+    print("Volume created.")
+
+# -------------------------------------------------------
+
+print("\n=== STEP 2: Running first container and writing logs ===")
+
+container1 = client.containers.run(
+    "ubuntu",
+    name="logtest",
+    command="bash -c 'mkdir -p /var/log/myapp && echo First run log > /var/log/myapp/app.log'",
+    volumes={volume_name: {'bind': '/var/log/myapp', 'mode': 'rw'}},
+    detach=True
+)
+
+container1.wait()
+print("First container wrote logs successfully.")
+
+# -------------------------------------------------------
+
+print("\n=== STEP 3: Removing first container ===")
+container1.remove(force=True)
+print("First container removed.")
+
+# -------------------------------------------------------
+
+print("\n=== STEP 4: Running second container to check log persistence ===")
+
+container2 = client.containers.run(
+    "ubuntu",
+    name="logtest2",
+    command="bash -c 'echo Second run log >> /var/log/myapp/app.log && cat /var/log/myapp/app.log'",
+    volumes={volume_name: {'bind': '/var/log/myapp', 'mode': 'rw'}},
+    detach=True
+)
+
+container2.wait()
+
+print("\n=== Log contents (from volume) ===")
+print(container2.logs().decode())
+
+# -------------------------------------------------------
+
+print("\n=== STEP 5: Cleanup ===")
+container2.remove(force=True)
+client.volumes.get(volume_name).remove(force=True)
+print("Cleanup complete. Volume and containers removed.")
